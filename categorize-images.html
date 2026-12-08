@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>911 Stores - Image Categorizer</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: system-ui, sans-serif; background: #fafafa; padding: 20px; }
+    .container { max-width: 1200px; margin: 0 auto; }
+    h1 { color: #0a0a0a; margin-bottom: 20px; }
+    .stats { display: flex; gap: 15px; margin-bottom: 20px; padding: 15px; background: white; border-radius: 8px; border: 1px solid #e5e5e5; }
+    .stat { flex: 1; text-align: center; }
+    .stat-value { font-size: 1.5rem; font-weight: bold; color: #0a0a0a; }
+    .stat-label { font-size: 0.875rem; color: #737373; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 15px; }
+    .card { background: white; border: 2px solid #e5e5e5; border-radius: 8px; overflow: hidden; transition: all 0.2s; position: relative; }
+    .card:hover { border-color: #0a0a0a; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+    .card.selected { border-color: #0a0a0a; box-shadow: 0 0 0 2px #0a0a0a; }
+    .card img { width: 100%; height: 200px; object-fit: cover; background: #f5f5f5; }
+    .card-info { padding: 10px; }
+    .card-name { font-size: 0.75rem; color: #737373; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 8px; }
+    .category-btns { display: flex; gap: 4px; flex-wrap: wrap; }
+    .cat-btn { padding: 4px 8px; font-size: 0.7rem; border: 1px solid #e5e5e5; background: white; border-radius: 4px; cursor: pointer; transition: all 0.15s; }
+    .cat-btn:hover { background: #f5f5f5; }
+    .cat-btn.active { background: #0a0a0a; color: white; border-color: #0a0a0a; }
+    .cat-jersey.active { background: #3b82f6; border-color: #3b82f6; }
+    .cat-shorts.active { background: #10b981; border-color: #10b981; }
+    .cat-socks.active { background: #f59e0b; border-color: #f59e0b; }
+    .cat-trousers.active { background: #8b5cf6; border-color: #8b5cf6; }
+    .cat-shoes.active { background: #ef4444; border-color: #ef4444; }
+    .actions { position: fixed; bottom: 20px; right: 20px; display: flex; gap: 10px; z-index: 100; }
+    .btn { padding: 12px 24px; font-size: 1rem; border: none; border-radius: 8px; cursor: pointer; font-weight: 500; }
+    .btn-primary { background: #0a0a0a; color: white; }
+    .btn-secondary { background: white; color: #0a0a0a; border: 1px solid #e5e5e5; }
+    .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 200; align-items: center; justify-content: center; }
+    .modal.show { display: flex; }
+    .modal-content { background: white; padding: 30px; border-radius: 12px; max-width: 500px; width: 90%; text-align: center; }
+    .modal h2 { margin-bottom: 10px; }
+    .modal p { color: #737373; margin-bottom: 20px; }
+    .modal .btn { width: 100%; margin-bottom: 10px; }
+    .search { width: 100%; padding: 12px 16px; font-size: 1rem; border: 1px solid #e5e5e5; border-radius: 8px; margin-bottom: 20px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>🏪 911 Stores - Image Categorizer</h1>
+    <p style="color: #737373; margin-bottom: 20px;">Click on category buttons below each image to categorize. Categories: <span style="color:#3b82f6">Jersey</span> <span style="color:#10b981">Shorts</span> <span style="color:#f59e0b">Socks</span> <span style="color:#8b5cf6">Trousers</span> <span style="color:#ef4444">Shoes</span></p>
+
+    <div class="stats">
+      <div class="stat"><div class="stat-value" id="stat-jersey">0</div><div class="stat-label">Jerseys</div></div>
+      <div class="stat"><div class="stat-value" id="stat-shorts">0</div><div class="stat-label">Shorts</div></div>
+      <div class="stat"><div class="stat-value" id="stat-socks">0</div><div class="stat-label">Socks</div></div>
+      <div class="stat"><div class="stat-value" id="stat-trousers">0</div><div class="stat-label">Trousers</div></div>
+      <div class="stat"><div class="stat-value" id="stat-shoes">0</div><div class="stat-label">Shoes</div></div>
+      <div class="stat"><div class="stat-value" id="stat-uncat">0</div><div class="stat-label">Uncategorized</div></div>
+    </div>
+
+    <input type="text" class="search" id="search" placeholder="🔍 Search by filename..." oninput="filterImages()">
+
+    <div class="grid" id="grid"></div>
+  </div>
+
+  <div class="actions">
+    <button class="btn btn-secondary" onclick="loadFromStorage()">Load Saved</button>
+    <button class="btn btn-primary" onclick="saveCategories()">Save & Export JSON</button>
+  </div>
+
+  <div class="modal" id="modal">
+    <div class="modal-content">
+      <h2>Categories Saved!</h2>
+      <p>Categories have been saved to localStorage and copied to clipboard. You can now paste the JSON into your products.ts file.</p>
+      <button class="btn btn-primary" onclick="closeModal()">Done</button>
+    </div>
+  </div>
+
+  <script>
+    const CATEGORIES = ['jersey', 'shorts', 'socks', 'trousers', 'shoes'];
+    const CATEGORY_COLORS = {
+      jersey: '#3b82f6',
+      shorts: '#10b981',
+      socks: '#f59e0b',
+      trousers: '#8b5cf6',
+      shoes: '#ef4444'
+    };
+
+    let images = [];
+    let categorization = {};
+
+    // Load all images from the public/jerseys folder
+    async function loadImages() {
+      try {
+        // Since we can't read directory directly, we'll use a known list
+        // In production, you'd fetch from an API or use a manifest
+        const response = await fetch('/jerseys/');
+        // For now, we'll use a hardcoded list from the build
+        // This will be populated by the script below
+      } catch (e) {
+        console.log('Using manual list');
+      }
+    }
+
+    // Initialize with the known image list
+    const imageList = [
+      "05c6f119691005a415d36e9d159ece19.jpg",
+      "10-6.jpg",
+      "204710681_NjIwLTYyMC01M2Y2NDA3NDFm.webp",
+      "3af47ee36b837dd0592c5893ff80b1da.jpg",
+      "4e9f0e47b2905ac781c2bbd411c125ca.jpg",
+      "9b061e5e38dbe407b375719e22a2887d.jpg",
+      "ab028d66c9e66cedfff8a8929adc4d29.jpg",
+      "ca12cd9bc28627c9aab1ec857c645acc.jpg",
+      "e11ed1303a9a9e99b2910783aa1473ba.jpg",
+      "f12e1c1d8e212c94baf0e422b65e6ad0.jpg",
+      "f1ead2c04a2cce79d792348f29f8811a.jpg",
+      "IMG-20260913-WA0014.jpg",
+      "IMG-20260913-WA0015.jpg",
+      "IMG-20260913-WA0016.jpg",
+      "IMG-20260922-WA0016.jpg",
+      "IMG-20260922-WA0017.jpg",
+      "IMG-20260922-WA0018.jpg",
+      "IMG-20260922-WA0041.jpg",
+      "IMG-20260922-WA0042.jpg",
+      "IMG-20260922-WA0043.jpg",
+      "IMG-20260924-WA0032.jpg",
+      "IMG-20260926-WA0045.jpg",
+      "IMG-20260926-WA0048.jpg",
+      "IMG-20261001-WA0062.jpg",
+      "IMG-20261001-WA0065.jpg",
+      "IMG-20261003-WA0056.jpg",
+      "IMG-20261004-WA0005.jpg",
+      "IMG-20261013-WA0011.jpg",
+      "IMG-20261013-WA0012.jpg",
+      "IMG-20261013-WA0013.jpg",
+      "IMG-20261013-WA0015.jpg",
+      "IMG-20261013-WA0016.jpg",
+      "IMG-20261013-WA0017.jpg",
+      "IMG-20261013-WA0018.jpg",
+      "IMG-20261014-WA0000.jpg",
+      "IMG-20261014-WA0001.jpg",
+      "IMG-20261014-WA0002.jpg",
+      "IMG-20261016-WA0004.jpg",
+      "IMG-20261016-WA0005.jpg",
+      "IMG-20261016-WA0013.jpg",
+      "IMG-20261016-WA0014.jpg",
+      "IMG-20261016-WA0015.jpg",
+      "IMG-20261016-WA0016.jpg",
+      "IMG-20261017-WA0003.jpg",
+      "IMG-20261017-WA0004.jpg",
+      "IMG-20261017-WA0005.jpg",
+      "IMG-20261017-WA0006.jpg",
+      "IMG-20261017-WA0007.jpg",
+      "IMG-20261017-WA0009.jpg",
+      "IMG-20261017-WA0010.jpg",
+      "IMG-20261020-WA0000.jpg",
+      "IMG-20261020-WA0001.jpg",
+      "IMG-20261020-WA0002.jpg",
+      "IMG-20261020-WA0003.jpg",
+      "IMG-20261105-WA0001.jpg",
+      "IMG-20261105-WA0002.jpg",
+      "IMG-20261105-WA0003.jpg",
+      "IMG-20261105-WA0004.jpg",
+      "IMG-20261105-WA0005.jpg",
+      "IMG-20261106-WA0002.jpg",
+      "IMG-20261109-WA0001.jpg",
+      "IMG-20261109-WA0002.jpg",
+      "IMG-20261113-WA0012.jpg",
+      "IMG-20261120-WA0013.jpg",
+      "IMG-20261120-WA0014.jpg",
+      "IMG-20261120-WA0015.jpg",
+      "IMG-20261120-WA0016.jpg",
+      "IMG-20261120-WA0017.jpg",
+      "IMG-20261120-WA0018.jpg",
+      "IMG-20261120-WA0020.jpg",
+      "IMG-20261120-WA0021.jpg",
+      "IMG-20261120-WA0022.jpg",
+      "IMG-20261120-WA0022.jpg",
+      "IMG-20261120-WA0023.jpg",
+      "IMG-20261120-WA0024.jpg",
+      "IMG-20261120-WA0025.jpg",
+      "IMG-20261120-WA0026.jpg",
+      "IMG-20261120-WA0027.jpg",
+      "IMG-20261120-WA0035.jpg",
+      "IMG-20261120-WA0036.jpg",
+      "IMG-20261120-WA0037.jpg",
+      "IMG-20261120-WA0038.jpg",
+      "IMG-20261121-WA0010.jpg",
+      "IMG-20261121-WA0011.jpg",
+      "IMG-20261123-WA0005.jpg",
+      "IMG-20261123-WA0006.jpg",
+      "IMG-20261123-WA0007.jpg",
+      "IMG-20261125-WA0000.jpg",
+      "IMG-20261125-WA0001.jpg",
+      "IMG-20261125-WA0002.jpg",
+      "IMG-20261125-WA0003.jpg",
+      "IMG-20261125-WA0004.jpg",
+      "IMG-20261125-WA0005.jpg",
+      "IMG-20261125-WA0006.jpg",
+      "IMG-20261125-WA0007.jpg",
+      "IMG-20261125-WA0008.jpg",
+      "IMG-20261125-WA0009.jpg",
+      "IMG-20261125-WA0010.jpg",
+      "IMG-20261125-WA0011.jpg",
+      "IMG-20261125-WA0012.jpg",
+      "IMG-20261125-WA0013.jpg",
+      "IMG-20261125-WA0014.jpg",
+      "IMG-20261125-WA0015.jpg",
+      "IMG-20261125-WA0016.jpg",
+      "Screenshot_20260930_135524_WhatsApp.jpg",
+      "Screenshot_20260930_135528_WhatsApp.jpg",
+      "Screenshot_20260930_135532_WhatsApp.jpg",
+      "Screenshot_20260930_135535_WhatsApp.jpg",
+      "Screenshot_20260930_135539_WhatsApp.jpg",
+      "Screenshot_20260930_135545_WhatsApp.jpg",
+      "Screenshot_20261002_181908_Snapchat.jpg",
+      "Screenshot_20261008_162913_WhatsApp.jpg",
+      "Screenshot_20261008_162917_WhatsApp.jpg",
+      "Screenshot_20261008_162920_WhatsApp.jpg",
+      "Snapchat-1297770998.jpg",
+      "Snapchat-1328642498.jpg",
+      "Snapchat-1384773774.jpg",
+      "Snapchat-1555271844.jpg",
+      "Snapchat-1589171622.jpg",
+      "Snapchat-1687538778.jpg",
+      "Snapchat-1713911225.jpg",
+      "Snapchat-1852092821.jpg",
+      "Snapchat-1862838308.jpg",
+      "Snapchat-1903934606.jpg",
+      "Snapchat-1915014543.jpg",
+      "Snapchat-216048873.jpg",
+      "Snapchat-243304331.jpg",
+      "Snapchat-305630319.jpg",
+      "Snapchat-445260483.jpg",
+      "Snapchat-542976831.jpg",
+      "Snapchat-544162423.jpg",
+      "Snapchat-729731324.jpg",
+      "Snapchat-790963486.jpg"
+    ];
+
+    function init() {
+      images = imageList.map(name => ({
+        name,
+        src: `/jerseys/${name}`,
+        category: null
+      }));
+      loadFromStorage();
+      renderGrid();
+      updateStats();
+    }
+
+    function renderGrid() {
+      const grid = document.getElementById('grid');
+      const search = document.getElementById('search').value.toLowerCase();
+
+      grid.innerHTML = images
+        .filter(img => img.name.toLowerCase().includes(search))
+        .map(img => `
+          <div class="card ${img.category ? 'selected' : ''}" data-name="${img.name}">
+            <img src="${img.src}" alt="${img.name}" loading="lazy" onerror="this.style.display='none'">
+            <div class="card-info">
+              <div class="card-name">${img.name}</div>
+              <div class="category-btns">
+                ${CATEGORIES.map(cat => `
+                  <button class="cat-btn cat-${cat} ${img.category === cat ? 'active' : ''}"
+                          onclick="setCategory('${img.name}', '${cat}')"
+                          style="border-color: ${CATEGORY_COLORS[cat]}; ${img.category === cat ? `background: ${CATEGORY_COLORS[cat]}; color: white;` : ''}">
+                    ${cat.charAt(0).toUpperCase() + cat.slice(1)}
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+          </div>
+        `).join('');
+    }
+
+    function setCategory(name, category) {
+      const img = images.find(i => i.name === name);
+      if (img) {
+        img.category = img.category === category ? null : category;
+        renderGrid();
+        updateStats();
+      }
+    }
+
+    function updateStats() {
+      const counts = { jersey: 0, shorts: 0, socks: 0, trousers: 0, shoes: 0, uncat: 0 };
+      images.forEach(img => {
+        if (img.category) counts[img.category]++;
+        else counts.uncat++;
+      });
+      Object.keys(counts).forEach(key => {
+        document.getElementById(`stat-${key}`).textContent = counts[key];
+      });
+    }
+
+    function filterImages() {
+      renderGrid();
+    }
+
+    function saveCategories() {
+      const result = {};
+      images.forEach(img => {
+        if (img.category) {
+          result[img.name] = img.category;
+        }
+      });
+
+      localStorage.setItem('911-categorization', JSON.stringify(result));
+
+      // Generate products.ts format
+      const output = generateProductsTS(result);
+      navigator.clipboard.writeText(output);
+
+      document.getElementById('modal').classList.add('show');
+    }
+
+    function generateProductsTS(cats) {
+      const grouped = {};
+      Object.entries(cats).forEach(([name, cat]) => {
+        if (!grouped[cat]) grouped[cat] = [];
+        grouped[cat].push(name);
+      });
+
+      let ts = `// Auto-generated categorization\n`;
+      ts += `export const IMAGE_CATEGORIES = {\n`;
+      Object.entries(grouped).forEach(([cat, names]) => {
+        ts += `  ${cat}: [\n`;
+        names.forEach(name => ts += `    '${name}',\n`);
+        ts += `  ],\n`;
+      });
+      ts += `};\n\n`;
+
+      // Also generate product arrays
+      Object.entries(grouped).forEach(([cat, names]) => {
+        const prices = { jersey: { pv: 22000, fan: 15000 }, shorts: 7000, socks: 5000, trousers: 14000, shoes: 32000 };
+        const teamNames = ['Arsenal', 'Barcelona', 'Bayern Munich', 'Borussia Dortmund', 'Chelsea', 'Inter Milan', 'Juventus', 'Liverpool', 'Manchester City', 'Manchester United', 'Napoli', 'Paris Saint-Germain', 'Real Madrid', 'Tottenham', 'AC Milan'];
+
+        ts += `\nexport const ${cat.toUpperCase()}_IMAGES = [\n`;
+        names.forEach((name, i) => {
+          if (cat === 'jersey') {
+            const team = teamNames[i % teamNames.length];
+            const variant = i % 2 === 0 ? 'Home' : 'Away';
+            ts += `  { id: '${cat}-${i+1}', name: '${team} ${variant} Jersey', team: '${team}', images: ['/jerseys/${name}'], variants: { PV: { price: ${prices.jersey.pv}, originalPrice: 25000, inStock: true }, Fan: { price: ${prices.jersey.fan}, inStock: true }}, inStock: true },\n`;
+          } else {
+            ts += `  { id: '${cat}-${i+1}', name: '${cat.charAt(0).toUpperCase() + cat.slice(1)} ${i+1}', category: '${cat.charAt(0).toUpperCase() + cat.slice(1)}', team: 'Universal', images: ['/jerseys/${name}'], basePrice: ${prices[cat]}, inStock: true },\n`;
+          }
+        });
+        ts += `];\n`;
+      });
+
+      return ts;
+    }
+
+    function loadFromStorage() {
+      const saved = localStorage.getItem('911-categorization');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        images.forEach(img => {
+          if (parsed[img.name]) img.category = parsed[img.name];
+        });
+        renderGrid();
+        updateStats();
+        alert('Loaded saved categorization!');
+      } else {
+        alert('No saved categorization found');
+      }
+    }
+
+    function closeModal() {
+      document.getElementById('modal').classList.remove('show');
+    }
+
+    // Start
+    init();
+  </script>
+</body>
+</html>
